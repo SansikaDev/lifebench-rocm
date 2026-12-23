@@ -33,6 +33,9 @@ def synchronize(device: torch.device) -> None:
     """Block until queued GPU work finishes (no-op on CPU)."""
     if device.type == "cuda" and torch.cuda.is_available():
         torch.cuda.synchronize(device)
+        return
+    if device.type == "mps" and torch.backends.mps.is_available():
+        torch.mps.synchronize()
 
 
 def time_callable(

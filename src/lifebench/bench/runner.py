@@ -24,6 +24,7 @@ from lifebench.bench.metrics import (
     count_non_padding_tokens,
     memory_stats,
     reset_peak_memory,
+    sample_mps_memory,
     step_metrics,
     utilisation_placeholder,
 )
@@ -53,12 +54,17 @@ def set_seed(seed: int) -> None:
 
 def resolve_device(name: str, local_rank: int = 0) -> torch.device:
     if name == "cuda":
-        if not torch.cuda.is_available():
-            raise RuntimeError(
-                "config.device=cuda but torch.cuda.is_available() is False "
-                "(ROCm builds still expose the cuda API namespace)"
+        if torch.cuda.is_available():
+            return torch.device("cuda", local_rank)
+        if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            logger.warning(
+                "config.device=cuda but CUDA/ROCm is unavailable; using Apple MPS"
             )
-        return torch.device("cuda", local_rank)
+            return torch.device("mps")
+        raise RuntimeError(
+            "config.device=cuda but neither CUDA/ROCm nor MPS is available "
+            "(ROCm builds still expose the cuda API namespace)"
+        )
     return torch.device(name)
 
 
@@ -84,13 +90,32 @@ def env_metadata(device: torch.device) -> dict[str, Any]:
         "hip_version": getattr(torch.version, "hip", None),
         "cuda_version": getattr(torch.version, "cuda", None),
     }
+    meta["device"] = str(device)
     if device.type == "cuda" and torch.cuda.is_available():
         meta["gpu_name"] = torch.cuda.get_device_name(device)
         meta["gpu_count"] = torch.cuda.device_count()
+    elif device.type == "mps":
+        meta["gpu_name"] = _apple_gpu_name()
+        meta["gpu_count"] = 1
+        meta["mps_available"] = True
     else:
         meta["gpu_name"] = None
         meta["gpu_count"] = 0
     return meta
+
+
+def _apple_gpu_name() -> str:
+    try:
+        brand = subprocess.check_output(
+            ["sysctl", "-n", "machdep.cpu.brand_string"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        if brand:
+            return f"{brand} (MPS)"
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        pass
+    return "Apple GPU (MPS)"
 
 
 def _configure_sdpa(enabled: bool) -> None:
@@ -146,6 +171,8 @@ def _bench_mode(
                     train_step(_unwrap(model), tokens, optimizer, padding_idx=padding_idx)
         else:
             raise ValueError(f"unknown mode: {mode}")
+        if device.type == "mps":
+            sample_mps_memory()
 
     reset_peak_memory(device)
     synchronize(device)

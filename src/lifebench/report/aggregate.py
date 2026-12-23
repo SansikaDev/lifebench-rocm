@@ -10,14 +10,29 @@ from typing import Any
 from lifebench.report.plots import write_memory_plot, write_throughput_plot
 
 
+_SKIP_JSON = frozenset({"validation_report.json", "sweep_summary.json"})
+
+
 def _load_results(results_dir: Path) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for path in sorted(results_dir.glob("*.json")):
-        if path.name == "validation_report.json":
+        if path.name in _SKIP_JSON:
             continue
         with path.open() as f:
-            out[path.stem] = json.load(f)
-    return out
+            payload = json.load(f)
+        if not isinstance(payload, dict) or "modes" not in payload:
+            continue
+        out[path.stem] = payload
+
+    # Prefer sweep copies (stem_runN) over the last unsuffixed write of the same config.
+    run_bases = {
+        stem.rsplit("_run", 1)[0] for stem in out if "_run" in stem
+    }
+    return {
+        stem: payload
+        for stem, payload in out.items()
+        if "_run" in stem or stem not in run_bases
+    }
 
 
 def _mode_metric(payload: dict[str, Any], mode: str, key: str) -> float | None:
@@ -143,7 +158,7 @@ def write_report(results_dir: Path, *, baseline_stem: str = "baseline_fp32") -> 
 
     lines.extend(["", "## Notes", ""])
     lines.append(
-        "- Warm-up excluded; `torch.cuda.synchronize()` around timed regions; ≥3 repeats."
+        "- Warm-up excluded; device synchronize (`torch.cuda.synchronize()` or `torch.mps.synchronize()`) around timed regions; ≥3 repeats."
     )
     lines.append("- tokens/s exclude padding tokens.")
     lines.append("- Em-dash (—) means not measured; numbers are never invented.")

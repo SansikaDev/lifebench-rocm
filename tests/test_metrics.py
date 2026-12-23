@@ -36,3 +36,19 @@ def test_memory_stats_cpu_null() -> None:
     stats = memory_stats(torch.device("cpu"))
     assert stats["peak_allocated_bytes"] is None
     assert stats["peak_reserved_bytes"] is None
+
+
+def test_memory_stats_mps_sampled_if_available() -> None:
+    if not (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()):
+        return
+    from lifebench.bench.metrics import reset_peak_memory, sample_mps_memory
+
+    device = torch.device("mps")
+    reset_peak_memory(device)
+    tensor = torch.ones(1024, 1024, device=device)
+    torch.mps.synchronize()
+    sample_mps_memory()
+    stats = memory_stats(device)
+    assert stats["peak_allocated_bytes"] is not None
+    assert stats["peak_allocated_bytes"] > 0
+    del tensor

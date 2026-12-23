@@ -4,17 +4,24 @@ Reproducible **ESM-2** train/infer benchmarks on **AMD Instinct** GPUs (ROCm PyT
 
 ## Results
 
+Measured on **Apple M2 Pro (MPS)**, PyTorch 2.15.0, git `bb3fc73`. This host has no ROCm / Instinct GPU, so the runner used MPS. Each config was run **3 times**; each run used 5 warm-up steps, device sync, and 3 timed repeats. tokens/s exclude padding.
+
 | Config | Mode | tokens/s (mean ± std) | Speed-up vs baseline | Peak alloc (MiB) | Compile (s) |
 | --- | --- | --- | --- | --- | --- |
-| baseline_fp32 | infer | — | — | — | — |
-| baseline_fp32 | train | — | — | — | — |
-| bf16 | infer | — | — | — | — |
-| bf16_sdpa | infer | — | — | — | — |
-| bf16_sdpa_compile | infer | — | — | — | — |
-| ddp | infer | — | — | — | — |
-| fsdp | infer | — | — | — | — |
+| baseline_fp32 | infer | 55079.422 ± 339.197 | 1.000 | 117.366 | — |
+| baseline_fp32 | train | 16630.263 ± 227.758 | 1.000 | 117.679 | — |
+| bf16 | infer | 36626.592 ± 4909.597 | 0.665 | 116.382 | — |
+| bf16 | train | 11947.491 ± 1796.257 | 0.718 | 116.382 | — |
+| bf16_sdpa | infer | 39925.992 ± 776.713 | 0.725 | 116.382 | — |
+| bf16_sdpa | train | 13105.376 ± 195.267 | 0.788 | 116.382 | — |
+| bf16_sdpa_compile | infer | 69979.296 ± 790.970 | 1.271 | 116.425 | 0.213 ± 0.325 |
+| bf16_sdpa_compile | train | 19467.645 ± 248.814 | 1.171 | 116.382 | 0.213 ± 0.325 |
+| ddp | infer | 40311.660 ± 542.400 | 0.732 | 116.382 | — |
+| ddp | train | 12976.412 ± 745.133 | 0.780 | 116.382 | — |
+| fsdp | infer | 39713.659 ± 685.997 | 0.721 | 116.382 | — |
+| fsdp | train | 13248.670 ± 188.342 | 0.797 | 116.382 | — |
 
-Numbers appear here after a real Instinct run (`make sweep && make report`). Em-dash means not measured yet. Results are never invented.
+Peak memory on MPS is sampled allocated bytes after timed steps (CUDA peak counters are unavailable here). `ddp` / `fsdp` requested multi-GPU and skipped (`device_count=0`); those rows are single-device bf16+SDPA runs. Instinct / ROCm numbers still need a run on that hardware (`make sweep && make report`).
 
 ## What this project is
 

@@ -37,6 +37,12 @@ def test_synchronize_cpu_is_noop() -> None:
     synchronize(torch.device("cpu"))
 
 
+def test_synchronize_mps_if_available() -> None:
+    if not (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()):
+        return
+    synchronize(torch.device("mps"))
+
+
 def test_measure_compile_records_positive_time() -> None:
     device = torch.device("cpu")
     marker = {"built": False}

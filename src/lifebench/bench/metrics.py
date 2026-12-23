@@ -49,19 +49,44 @@ def step_metrics(
     }
 
 
-def memory_stats(device: torch.device) -> dict[str, float | None]:
-    """Peak allocated / reserved bytes on CUDA (None on CPU)."""
-    if device.type != "cuda" or not torch.cuda.is_available():
-        return {"peak_allocated_bytes": None, "peak_reserved_bytes": None}
-    return {
-        "peak_allocated_bytes": float(torch.cuda.max_memory_allocated(device)),
-        "peak_reserved_bytes": float(torch.cuda.max_memory_reserved(device)),
-    }
+# MPS has no CUDA-style peak counters; sample after each timed step.
+_MPS_PEAK_ALLOCATED = 0.0
+_MPS_PEAK_DRIVER = 0.0
+
+
+def sample_mps_memory() -> None:
+    """Update sampled MPS peaks from current allocator counters."""
+    global _MPS_PEAK_ALLOCATED, _MPS_PEAK_DRIVER
+    if not (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()):
+        return
+    _MPS_PEAK_ALLOCATED = max(_MPS_PEAK_ALLOCATED, float(torch.mps.current_allocated_memory()))
+    _MPS_PEAK_DRIVER = max(_MPS_PEAK_DRIVER, float(torch.mps.driver_allocated_memory()))
+
+
+def memory_stats(device: torch.device) -> dict[str, float | str | None]:
+    """Peak allocated / reserved bytes on CUDA, sampled peaks on MPS, else None."""
+    if device.type == "cuda" and torch.cuda.is_available():
+        return {
+            "peak_allocated_bytes": float(torch.cuda.max_memory_allocated(device)),
+            "peak_reserved_bytes": float(torch.cuda.max_memory_reserved(device)),
+        }
+    if device.type == "mps" and torch.backends.mps.is_available():
+        sample_mps_memory()
+        return {
+            "peak_allocated_bytes": _MPS_PEAK_ALLOCATED,
+            "peak_reserved_bytes": _MPS_PEAK_DRIVER,
+            "memory_note": "mps_sampled_after_timed_steps",
+        }
+    return {"peak_allocated_bytes": None, "peak_reserved_bytes": None}
 
 
 def reset_peak_memory(device: torch.device) -> None:
+    global _MPS_PEAK_ALLOCATED, _MPS_PEAK_DRIVER
     if device.type == "cuda" and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats(device)
+    if device.type == "mps":
+        _MPS_PEAK_ALLOCATED = 0.0
+        _MPS_PEAK_DRIVER = 0.0
 
 
 def utilisation_placeholder() -> dict[str, Any]:
