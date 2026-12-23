@@ -1,0 +1,30 @@
+seed: 42
+device: cuda
+modes:
+  - train
+  - infer
+model:
+  name: esm2
+  size: 8M
+  load_pretrained: false
+precision: fp32
+bf16: false
+sdpa: false
+compile: false
+ddp: false
+fsdp: false
+data:
+  source: synthetic
+  batch_size: 8
+  seq_len: 128
+  parquet_path: data/clean/binding_train.parquet
+dataloader:
+  num_workers: 0
+  pin_memory: false
+  prefetch_factor: null
+bench:
+  warmup_steps: 5
+  repeats: 3
+  profile: false
+optim:
+  lr: 1.0e-4
